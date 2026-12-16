@@ -276,3 +276,21 @@ left: 0x9cd50 (own copy), 0x71580, 0x741f8 and 0x743b8.
   2023) followed by chrono logic, which can be copied as a separate tail.
 - 0x5def4 is a similar five-flag variant (-0x775d), 0x577f8 is the other nav
   state machine; neither is the 0x62f84 partner.
+
+## Step 9: the three external callees
+
+All three are small leaf state machines (no calls) and none is chrono-only.
+
+- 0x743b8 (116 insns): maps the mode-switch code -0x75fb (values 0..6) to a
+  state byte -0x7609 (values 1..8). 2023 counterpart: 0x6f5e8, the last entry of
+  the 2023 frame-loop run, with the same value sequence, state byte -0x762f.
+- 0x741f8 (87 insns): sets one-hot bytes -0x7bd1..-0x7bd6 = 3 per -0x75fb code.
+  2023 counterpart: 0x702a0 (similarity 0.56), one-hot bytes -0x7b24..-0x7b29,
+  inputs -0x761f/-0x761e.
+- 0x71580 (26 insns): small flag copy, 13 callers (the nav functions use it).
+  No exact 2023 match found; it can be copied (it needs -0x7946, -0x756f,
+  -0x7772, -0x77bc, -0x7b40 mapped) or matched by hand.
+
+So the external calls resolve: 0x741f8 -> 0x702a0 and 0x743b8 -> 0x6f5e8 use the
+2023 versions (their callers keep the same arguments), and 0x9cd50 and 0x71580 are
+supplied by the port. No further modules are pulled in.
