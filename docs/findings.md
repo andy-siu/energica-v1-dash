@@ -294,3 +294,32 @@ All three are small leaf state machines (no calls) and none is chrono-only.
 So the external calls resolve: 0x741f8 -> 0x702a0 and 0x743b8 -> 0x6f5e8 use the
 2023 versions (their callers keep the same arguments), and 0x9cd50 and 0x71580 are
 supplied by the port. No further modules are pulled in.
+
+## Step 10: widget descriptors and their RAM init (first look)
+
+- Settings menu items are 0xf8..0x108-byte descriptors. Layout seen in both
+  images: [id<<16][class ptr (0x104ec0 old / 0xeee58 new)][0x0fffffff][0]
+  [string-table ptr (0x10f344 / 0xf6694)][callback (0x51418 prefs, 0x51430
+  chrono, 0x51448 service / 0x4fbbc, 0x4fbd4)][0x12c001c...][0x100][0x10100]
+  [self pointers x4][x,y word (0x28006f = x 0x28, y 0x6f for chrono)]...
+  Items: old prefs 0xee458 (y 0x54), chrono 0xee560 (y 0x6f), service 0xee658
+  (y 0x8d); new prefs 0xd9e70 (y 0x54), service 0xd9f38 (y 0x73).
+- Only the descriptors point at themselves. The parent does not hold a plain
+  pointer to an item; how the page enumerates its items is not found yet.
+- Each item also has three RAM state blocks. A flash table of
+  {size, RAM address 0x4000xxxx, flash source} triples (old 0xee8a0.., new
+  0xda360..; each item contributes sizes 0x14, 0x10 and 8) is copied to RAM by
+  the init functions at startup (0x20830 loop over a table ended by a zero
+  third word). Adding an item therefore also needs RAM for those blocks and
+  table entries; the table is walked from constants in the init function, so
+  growing it means relocating it and patching that function.
+- Chrono page widgets: about 30 descriptors (menu item, page, activation,
+  ON/OFF, last-50-laps, clear all, confirm, yes/no, 8 lap rows, time/max
+  speed labels) at 0xee560..0xf6a80 in 2019. Each needs the same treatment:
+  copy with string id remapping (+15), class pointer fix, callback fix, RAM
+  blocks, init table entry, and its parent link.
+
+Status: this is the least understood and largest part of the port. Next step
+would be to find how the 2023 Settings page enumerates its children
+(cursor-to-descriptor binding) before deciding whether descriptors can be
+appended or the Settings page must be rebuilt.
