@@ -211,3 +211,21 @@ That is about 15 call sites. The cursor wraps with `li r0,3` (four rows:
 Preferences, Chronometer, Service and one more), so the 2023 machines wrap at
 one fewer, and the port has to change those wrap constants and add the calls.
 Gates seen: a long press (-0x763a > 0x3e8), button flags -0x7638/-0x7637.
+
+## Step 6: transplant dry run (tools/transplant.py)
+
+Copying old 0x62a78..0x64c00 (8584 bytes, 11 inits + the run functions):
+- 92 internal branches and 106 conditional branches need no change (they are
+  relative within the block).
+- 84 calls to library helpers are all mapped; the float helpers 0x81040,
+  0x81210, 0x81ed0 -> 0x813c0, 0x81590, 0x82250 (+0x380) and 0x602f4 -> 0x5ecb0,
+  0x608e8 -> 0x5f2a4 were added.
+- Calls to functions with no 2023 match remain: 0x5f794 (3 sites; a page state
+  machine on -0x76ed), 0x611a0, 0x6cac8, 0x71580 (an unrelated flag module),
+  plus 0x9cd50 (own copy). Each is another generated module the chrono talks
+  to, so each needs inspection: copy it, stub it, or find its 2023 form.
+- 246 r13 references map through docs/r13-map.json; 246 do not (46 distinct
+  offsets: chrono-private state, lap fields, the 0x121 slots (-0x74f8, -0x74fa)
+  and GUI state bytes such as -0x76f2..-0x76f7, -0x76eb).
+- 66 `lis 0x6001` and 22 `lis 0x11` sites reference the shared state struct
+  (whose layout changed) and flash init tables (which must be copied).
