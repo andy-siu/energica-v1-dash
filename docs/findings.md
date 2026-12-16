@@ -323,3 +323,23 @@ Status: this is the least understood and largest part of the port. Next step
 would be to find how the 2023 Settings page enumerates its children
 (cursor-to-descriptor binding) before deciding whether descriptors can be
 appended or the Settings page must be rebuilt.
+
+## Step 11: is the 2019 image viable on a 2023 bike? (tools/cantab.py)
+
+- Hardware init: the 304-instruction MCU/peripheral init (2023 0x8d844, 2019
+  0x8d3ac) is byte-identical, so both builds target the same board setup.
+- CAN RX tables: 2019 listens to 32 ids, 2023 to 37. Every 2019 id is still in
+  2023. 2023 adds 0x147 (VCU Safety version broadcast), 0x480 (NFC keylock
+  version), 0x483, 0x680 and 0x7ff. So the 2019 dash would miss at most the
+  version displays and whatever 0x483/0x680/0x7ff carry (unknown).
+- Handlers for the 28 shared ids with the same signature decode the same bytes.
+  The 4 that differ: 0x100 (2023 reads one more byte, byte 5: a new signal
+  the 2019 dash lacks), 0x200 (same bytes read, 2023 stores fewer signals: the
+  2019 one reads a superset), 0x501 (PSU rails, different handling), 0x7e0
+  (2023 handles more diagnostic reply bytes).
+- Unknown: what the dash transmits (it sends 0x400, its software release) and
+  whether a 2023 VCU or keylock checks it; the meaning of 0x100 byte 5 and of
+  0x483/0x680/0x7ff; whether newer VCU firmware changed any signal's scaling.
+- Verdict: nothing found that stops the 2019 image from running on a 2023
+  bike. Expect missing features rather than failure. Only a bench test shows
+  whether the VCU objects to the dash's identity.
