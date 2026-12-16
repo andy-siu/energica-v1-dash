@@ -252,3 +252,27 @@ Fingerprinting each function in 0x62a78..0x64b34 against 2023:
 
 The range in transplant.py should be reduced to those functions before the
 rewrite counts mean anything.
+
+## Step 8: transplant set narrowed; 0x62f84 against its 2023 partner
+
+transplant.py now covers only the chrono-only functions 0x63290, 0x632f4, 0x6454c,
+0x64ad0, 0x64b34 (6848 bytes): 80 conditional and 32 internal branches (no
+change), 70 helper calls (all mapped), 181 mapped and 250 unmapped r13 refs
+(52 distinct offsets), 58 `lis 0x6001` and 5 `lis 0x11` sites. External calls
+left: 0x9cd50 (own copy), 0x71580, 0x741f8 and 0x743b8.
+
+- 0x64b34 is mostly signal glue: it copies -0x74ae/-0x74af into -0x75fa/-0x75fb
+  and calls 0x741f8 and 0x743b8 (modules that consume them), then more chrono
+  logic. 0x741f8/0x743b8/0x71580 have no match in 2023 (0x743b8 sits right after
+  the 0x6454c call in the 2019 frame loop, so it is probably chrono-adjacent
+  too and must be inspected before deciding what to copy).
+- 0x62f84 (old) is the 2023 function 0x61824 plus a tail. Stores compare as:
+  both set the same four one-hot flags (-0x76f9..-0x76fc old,
+  -0x7759..-0x775c new) and a state byte (-0x7766 old, -0x77c6 new) over four
+  states, so the Settings cursor already has the four-state structure in 2023.
+  What 2019 adds after that is chrono-only: the lap-history cursor
+  (-0x77a7, wrap at 0x2b), the page-6 state and the exit to sub-screen 1.
+  So 0x62f84 is not "one row different": it is the generic cursor (already in
+  2023) followed by chrono logic, which can be copied as a separate tail.
+- 0x5def4 is a similar five-flag variant (-0x775d), 0x577f8 is the other nav
+  state machine; neither is the 0x62f84 partner.
