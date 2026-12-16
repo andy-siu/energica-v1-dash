@@ -1,5 +1,4 @@
-# Analysis tooling for the VT3 V1 dashboard images. No patched firmware is built yet:
-# the `build` target is a placeholder until tools/build.py exists (see docs/patch-format.md).
+# Analysis tooling and patch builder for the VT3 V1 dashboard images (see docs/patch-format.md).
 #
 # The stock images are read from ENERGICA_FIRMWARE (see tools/s19img.py); they are not stored here.
 
@@ -13,7 +12,7 @@ help:
 	@echo "make check      load both images and report their segments"
 	@echo "make roundtrip  write the 2023 image back out and compare segments"
 	@echo "make disasm A=new:2e49c:20   disassemble (image:hexaddr:count)"
-	@echo "make build      not implemented yet"
+	@echo "make build      transplant chrono into the 2023 image (refuses while references are unresolved)"
 	@echo "make clean      remove caches and build output"
 
 $(PYTHON):
@@ -36,8 +35,11 @@ disasm: $(PYTHON)
 	@test -n "$(A)" || { echo "usage: make disasm A=new:2e49c:20"; exit 1; }
 	cd tools && $(PYTHON) d.py $(A)
 
-build:
-	@echo "build.py is not written yet; nothing to build." ; exit 1
+# Writes build/patched.s19 only when every reference is resolved. Today it is not:
+# the report in build/rewrites.txt lists what is missing.
+build: $(PYTHON)
+	mkdir -p build
+	cd tools && $(PYTHON) build.py ../build/patched.s19 --report ../build/rewrites.txt
 
 clean:
 	rm -rf build tools/__pycache__

@@ -343,3 +343,30 @@ appended or the Settings page must be rebuilt.
 - Verdict: nothing found that stops the 2019 image from running on a 2023
   bike. Expect missing features rather than failure. Only a bench test shows
   whether the VCU objects to the dash's identity.
+
+## Step 12: tools/build.py (first version)
+
+`make build` copies the chrono-only functions (0x63290, 0x632f4, 0x6454c, 0x64ad0, 0x64b34)
+plus the two helpers with no 2023 twin (0x9cd50, 0x71580) into a new segment at 0xf7800
+(7,120 bytes), retargets calls (internal, helper table, 2023 equivalents; the 0x9ccd4
+error report becomes a nop), maps r13 offsets through docs/r13-map.json, and adds two
+trampolines: one on the last bl of the setup list (0x7dd34, runs the two chrono inits
+after the original call) and one on the frame-loop bl at 0x552e8 (runs the original
+0x6f5e8, then the 0x121 conversion and the glue). The hooks and trampolines disassemble
+as intended. 300 rewrites are logged in build/rewrites.txt.
+
+It stops with 324 unresolved references, so it writes no image:
+- 261 r13 references to offsets with no 2023 slot (chrono-private state);
+- 58 `lis 0x6001` sites (chrono RAM: lap array, text buffers) not relocated;
+- 5 flash-table/widget references (`lis 0x11`..) not ported.
+
+Blockers found while looking at this:
+- The r13 base is never set in the application (no lis/mr into r13 in the 0x20000
+  or 0x21000 segments), so it comes from a bootloader and its value is unknown.
+  Both images use only offsets up to about -0x7200 of the +-0x8000 window; free
+  slots would be above that, but it cannot be confirmed that RAM exists there.
+- 0x632f4 is called from four places (0x62e70, 0x62f08, 0x62fbc, 0x63204) in code
+  not yet on the transplant list: more chrono-only page code is needed.
+- Nothing yet makes the chrono page reachable (Settings entry and widget tree).
+- Even if the build were forced, the result must not be flashed: the code would
+  run on unallocated state.

@@ -13,7 +13,7 @@ Firmware images are not stored here. They are read from `energica-bms-tools/firm
 ## Make targets
 
 `make setup` (venv with capstone), `make check`, `make roundtrip`, `make disasm A=new:2e49c:20`, `make clean`.
-`make build` is a placeholder: no patched firmware is built yet. Pass `VENV=/path` to reuse a venv.
+`make build` runs `tools/build.py`, which refuses to write an image while references are unresolved (it is at present). Pass `VENV=/path` to reuse a venv.
 
 ## Layout
 
