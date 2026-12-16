@@ -229,3 +229,26 @@ Copying old 0x62a78..0x64c00 (8584 bytes, 11 inits + the run functions):
   and GUI state bytes such as -0x76f2..-0x76f7, -0x76eb).
 - 66 `lis 0x6001` and 22 `lis 0x11` sites reference the shared state struct
   (whose layout changed) and flash init tables (which must be copied).
+
+## Step 7: how much of the block is really chrono
+
+Fingerprinting each function in 0x62a78..0x64b34 against 2023:
+
+- Present in 2023: 0x6436c (-> 0x61824, exact), 0x6488c (-> 0x62088, exact),
+  0x6408c (-> 0x61538, 99% identical: one small change), and 0x64a80 (a tiny
+  stub). These are generic menu machinery regenerated for 2023, not chrono
+  code, so the navigation does not need new calls to 0x6436c.
+- The 0x5f794 callee is the main-menu highlight machine (one-hot flags
+  -0x76f2..-0x76f6 over -0x76ed), also generic; it exists in 2023 in some form
+  and need not be copied.
+- 0x62adc and 0x62f84 match nothing exactly. Best partners: 0x62adc ~ 0x61538
+  (0.65), 0x62f84 ~ 0x5def4 (0.65) / 0x61824 (0.61). They are menu/cursor
+  machines changed for the Settings menu (one row fewer). They are the ones to
+  extend rather than copy.
+- Chrono-only code (no counterpart, no near match): 0x632f4 (lap list, 600
+  instructions), 0x64b34 (600 instructions, ends ~0x6549c, past my HI), 0x6454c
+  (0x121 conversion, 183) and the init functions that set up their tables.
+  That is roughly 1,400 instructions (5.5 KB), not the 8.5 KB first estimated.
+
+The range in transplant.py should be reduced to those functions before the
+rewrite counts mean anything.
