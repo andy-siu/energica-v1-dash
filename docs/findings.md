@@ -187,3 +187,27 @@ cases. Hooks alone are not enough; the port also has to add the Settings ->
 Chronometer transition and the chrono page's button handling into the 2023
 navigation (patching the large functions or intercepting them at entry). The
 2023 counterparts of 0x58da0 and 0x5a7dc are not located yet.
+
+## Step 5: the navigation functions (old -> new)
+
+Found by ranking functions on references to the GUI page-state bytes
+(-0x76ec/-0x76ee/-0x76f0 old, -0x774c/-0x774e/-0x7750 new):
+
+| role | 2019 | 2023 | size old/new |
+|---|---|---|---|
+| nav state machine A | 0x58da0 | 0x577f8 | 6616 / 6132 |
+| nav state machine B | 0x5a7dc | 0x59050 | 6784 / 6364 |
+| page renderer (largest) | 0x618d8 | 0x60314 | 4512 / 4544 (80% identical) |
+
+The A/B pairing is by size, order and a masked-instruction similarity of 0.43
+and 0.41; it is a good lead, not a proof. Confirm by comparing the r13 slots
+each touches.
+
+What the chrono touches in them: 0x62f84 and 0x6436c are not timers but the
+Settings menu cursor handlers. 0x58da0 calls 0x62f84 at 0x5a3d8, 0x5a464,
+0x5a49c, 0x5a4ac and 0x6436c at 0x5a518, 0x5a52c, 0x5a574, 0x5a5a0, 0x5a5b0;
+0x5a7dc calls them at 0x5bea4, 0x5bedc (0x62f84) and 0x5c02c (0x6436c).
+That is about 15 call sites. The cursor wraps with `li r0,3` (four rows:
+Preferences, Chronometer, Service and one more), so the 2023 machines wrap at
+one fewer, and the port has to change those wrap constants and add the calls.
+Gates seen: a long press (-0x763a > 0x3e8), button flags -0x7638/-0x7637.
