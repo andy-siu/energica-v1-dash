@@ -2,6 +2,5 @@ __pycache__/
 *.pyc
 work/
 *.bin
-*.s19
 *.mot
 .venv/
