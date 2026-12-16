@@ -1,0 +1,156 @@
+# Findings: chronometer in the 2019 vs 2023 V1 dashboard images
+
+Both images: PowerPC e500 (big-endian, `isel` is used). Code is the segment at 0x21000; the segment at
+0xaff00 (2019) / 0xa0200 (2023) is data (string tables, widget descriptors).
+
+## Strings
+
+- Two language tables (English, Italian) of 32-bit pointers to records `[u16 len][u16 len][text]`.
+- `getString(id, lang)` is at 0x2e49c in both images (2019: id < 0x209; 2023: id < 0x22b). Ids shifted
+  by about +15 in 2023. Chronometer is id 368 (2019) / 383 (2023); Preferences 367 / 382.
+- The chronometer strings (Chronometer, Chrono activation, Chrono ON/OFF, Last 50 laps) still exist in
+  the 2023 string table, so the strings alone prove nothing.
+
+## GUI
+
+- The UI is a generated widget tree. A widget descriptor holds `id << 16` followed by a pointer, plus
+  coordinates, RAM object addresses (0x4000xxxx) and code pointers to tiny generated callbacks that read
+  bytes through r13 (small data) or write a text pointer.
+- 2019 has descriptors for the Chronometer menu item (Settings menu items sit at y 0x54, 0x6f, 0x8d:
+  Preferences, Chronometer, Service), the CHRONOMETER page, Chrono activation, Chrono ON/OFF, LAP,
+  Time:, Max Speed:, Last 50 laps, Clear all, and Confirm?/YES/NO. 2023 has none of them.
+
+## Logic
+
+- 2019 chrono module: setup function 0x63290, body 0x632f4 (3380 bytes; 50-lap ring using `li r4,50`
+  and the modulo helper at 0x9cd50, between 0x63354 and 0x63d78). Lap records near 0x6000b6f0; text
+  buffers from 0x6000ff98 with stride 0x106. Page glue callbacks 0x51c5c..0x52f00; widget descriptors
+  0xf3f18..0xf6b00. Modules are set up from a list of `bl` calls starting at 0x7d770.
+- 2023 has no `li r4,50` cluster, no 0x106 stride and no such setup list: the logic is gone, not
+  only the GUI.
+
+## Porting needs (not started)
+
+Re-link every call into shared code and every r13 / 0x6001xxxx global (all moved), register the module,
+add the Settings menu entry, copy the widget tree with remapped string ids, and find what triggers a lap
+and where speed comes from in the 2023 build. No emulator: a dashboard is the only test.
+
+## Step 1: what feeds the 2019 chronometer (partial, inconclusive)
+
+- `0x632f4` only reads and formats: it calls the shared mod/format helpers and
+  reads bytes at +0x1d9/+0x1da of a record. It never stores to them.
+- `0x6000b6f0` (`lis 0x6001; addi -0x4910`) is a shared state block used by
+  about 60 functions, so it is not a lap table. Do not use it to find writers.
+- The only functions storing to offsets +0x1d9..+0x1e0 are `0x6ca64`, `0x6cc5c`
+  and `0x77f64`. `0x6ca64` and `0x6cc5c` are module init routines (called from
+  the setup list at `0x7d8a0`/`0x7d8a4`, working on the r13-0x7ab8 block), so
+  these offsets belong to a different structure, not laps.
+- Not found yet: the lap start/stop trigger, the speed source, and the code that
+  writes lap times. Next idea: trace stores to the r13-0x77a7 byte (lap index)
+  and look at the 0x9d410 helper's callers.
+
+## Step 1 update: the lap trigger is the mode button (user-confirmed)
+
+- The chronometer is a set of generated state-chart functions at about
+  0x62adc..0x64b30 in the 2019 image (e.g. 0x62adc, 0x62f84, 0x632f4, 0x6408c,
+  0x6436c, 0x64950, 0x64a14). Each has a first-run flag byte, an init routine
+  that copies tables with 0x20830, and a body run once per frame.
+- 0x62f84 is the chrono page state machine. It reads the page state bytes
+  r13-0x76ec (screen) and r13-0x76f0 (sub-screen) plus button event flag bytes
+  at r13-0x763d and r13-0x7638. A press moves the lap-history cursor
+  (r13-0x77a7, wraps 0..0x2b) and changes page. 0x632f4 draws the list.
+- -0x76ec/-0x76f0 are shared by all pages, so they are the GUI's page state,
+  not chrono-private.
+- Consequence: no speed or CAN input is needed to start/stop laps. The inputs
+  are the button flags and the page state, which the 2023 image also has under
+  other addresses. Still to find: the code that timestamps laps (a timer tick
+  source) and the button flag producers.
+
+## Step 2: shared helpers, old -> new (tools/fp.py, immediates masked)
+
+| old | new | notes |
+|---|---|---|
+| 0x2e49c getString | 0x2e49c | unchanged address |
+| 0x9d410 | 0x9d78c | +0x37c |
+| 0x9d0f8 | 0x9d474 | +0x37c |
+| 0x9cef0 | 0x9d26c | +0x37c |
+| 0x9cf54 | 0x9d2d0 | +0x37c |
+| 0x9d768 | 0x9dabc | +0x354 (second candidate 0x9db10) |
+| 0x9d80c | 0x9db60 | +0x354 |
+| 0x9cd50 | not matched | the 2019 form is a bounds-checked callback dispatch; the 2023 code around 0x9d0a8 is restructured |
+| 0x20830 | not matched | memcpy-style routine; identify by behaviour |
+
+Five of the seven chrono helpers match exactly in structure, so they are
+unchanged library code that moved. 0x9cd50 (called 43 times by the lap list)
+and 0x20830 still need a manual match.
+
+### Step 2 resolved
+
+- 0x20830 (memmove-style copy) is at the same address, 0x20830, in the new
+  image with identical code. (The fingerprint missed it only because the old
+  function continues into a second loop.)
+- 0x9cd50 is a checked-index helper: returns r3 if r3 < r4 (unsigned), else
+  reports error (-0xb) through 0x9ccd4 and returns 0. The 2019 image has the
+  only `li r4,-0xb` in the code; the 2023 image has none, so the checks were
+  compiled out and 0x9cd50 has no 2023 counterpart. The port must supply its
+  own copy of this helper, or replace the 93 call sites' behaviour (the lap list
+  uses it 43 times).
+
+## Step 3 (globals): r13 small-data map  (tools/globals.py, tools/map13.py)
+
+Method: every function with a unique masked-fingerprint match in the 2023 image
+(264 of 932) has its r13-relative offsets paired instruction by instruction;
+a mapping is accepted only if every vote agrees (no conflicts occurred).
+Result is in docs/r13-map.json.
+
+- 11 offsets are private to the chrono block (-0x7b26/-0x7b25, -0x7890,
+  -0x7850, -0x784c, -0x7848, -0x7840, -0x7838, -0x7834, -0x7830, -0x7828):
+  the per-module run flags and state. The port allocates new slots for these.
+- 39 shared offsets map cleanly, including the GUI page state
+  (-0x76ec -> -0x774c, -0x76ee -> -0x774e, -0x76f0 -> -0x7750), the button
+  flags (-0x763d -> -0x7679, -0x7638 -> -0x7674) and the chrono page cursor
+  bytes (-0x7764..-0x7766 -> -0x77c4..-0x77c6).
+- 44 shared offsets are unmapped. They include the lap cursor -0x77a7/-0x77a8,
+  the lap fields -0x7700..-0x7706 and -0x77b8, i.e. data the chrono owns that
+  the 2023 image dropped, so they need new slots as well. Some (-0x76f2..-0x76f7,
+  -0x76eb) are probably GUI state and need a manual match.
+- Still to do: the 0x6001xxxx and 0x4000xxxx absolute RAM references, and
+  finding free r13 and RAM space in the 2023 image.
+
+## Step 3 (absolute RAM) (tools/absrefs.py)
+
+- The chrono block has only four absolute RAM references in the 2019 image:
+  0x6000b6f0 (shared state struct, 41 refs in chrono), 0x6000ff98 (per-lap text
+  buffers, base of 50 * 0x106), 0x600105bc and 0x6000ff8c.
+- 0x6000b6f0 keeps its address in 2023 (128 matching votes), but its layout
+  changed. In 2019 the lap records are at struct +0x1d9..+0x368 (50 x 8 bytes)
+  and +0x368..+0x37a; in 2023 those offsets are used by other fields
+  (+0x1dc, +0x1e0, +0x1e2.. exist). The lap records therefore cannot live in the
+  struct at their old offsets. The port needs its own lap array.
+- 0x6000ff98, 0x600105bc and 0x6000ff8c have no 2023 counterpart: they are
+  chrono-only data that the 2023 build dropped.
+- RAM: the stack top is 0x40010000 in both images (SRAM 0x4000xxxx); the 2019
+  image used absolute statics up to 0x600130b8, the 2023 image only up to
+  0x60010228. So roughly 0x60010400..0x60013400 (about 12 KB) is probably free
+  in 2023, enough for the ~13 KB the 2019 chrono used, but this is NOT verified:
+  I have not found the linker's end-of-RAM / bss clear bounds.
+
+## Step 3 (inputs): CAN 0x121 feeds the chrono block
+
+- 0x6454c (old) converts two int16 signals with 2019-only float code
+  (constant 0x3ff9bfdf7e8038a0 = 1.609344, km/mile) and writes results to the
+  chrono's r13 slots (-0x77f0, -0x77f2, -0x77f4, -0x77f6). Signals: -0x74f8
+  (x10, unit-converted) and -0x74fa (divided by 12, offsets 0x7d0).
+- Both signals are written only by the CAN RX handler 0x54a20 (old), whose RX
+  table entry is {handler, id 0x121, timeout 1000 ms (0x3e8), ...} at 0x103dc4.
+  The matching power-off handler 0x55684 zeroes them when the frame times out.
+- The 2023 image still has the 0x121 entry (table 0xeda6c, handler 0x52238) with
+  the same decoding: byte0 bit0 -> flag, bytes 2-3 -> int16, bytes 4-5 -> int16.
+  Slot map for the 0x121 signals (old -> new): flag byte -0x74f6 -> -0x74f4,
+  word1 -0x74f8 -> -0x74f6, word2 -0x74fa -> -0x74f8, and the cleared
+  "no data" byte -0x73f4 -> -0x73d3.
+- So the speed/time inputs exist in 2023 and the port reads them from the new
+  slots; no new CAN plumbing is needed.
+- Not yet decoded: what the two 0x121 words really are (speed is likely
+  word1 x10; word2 is converted in 12-unit steps). Checking against a CAN log
+  of 0x121 on a bike would settle it.
