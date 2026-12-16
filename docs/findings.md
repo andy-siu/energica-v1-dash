@@ -154,3 +154,36 @@ Result is in docs/r13-map.json.
 - Not yet decoded: what the two 0x121 words really are (speed is likely
   word1 x10; word2 is converted in 12-unit steps). Checking against a CAN log
   of 0x121 on a bike would settle it.
+
+## Step 4: hook points
+
+2019 (old):
+- Setup list: 197 consecutive `bl` starting at 0x7d6a8. The chrono block is 11
+  inits at 0x7d770..0x7d798 -> 0x62a78, 0x62f20, 0x63290, 0x64028, 0x64308,
+  0x644e8, 0x64828, 0x648ec, 0x649b0, 0x64a80, 0x64ad0.
+- Frame loop: a run of 14 `bl` at 0x56fa4; 0x6454c (the 0x121 conversion) is
+  called at 0x56fd4 between 0x69d9c and 0x743b8. 0x62adc is called from
+  0x58cb0 and 0x6408c from 0x58cd0 (both inside 0x57e44); 0x64b34 from 0x56d30
+  and 0x6488c from 0x56cb8 (in 0x56c28/0x56c98 area).
+- Navigation: 0x62f84 (chrono page) is called from the big GUI navigation state
+  machines 0x58da0 (from 0x5a3d8, 0x5a464, 0x5a49c, 0x5a4ac) and 0x5a7dc
+  (0x5bea4, 0x5bedc), and 0x6436c from 0x58da0 (0x5a518..0x5a5b0) and
+  0x5c02c. These machines switch on r13 -0x76ec/-0x76ee/-0x76f0 and the button
+  flags.
+
+2023 (new):
+- Setup list: 197 consecutive `bl` at 0x7da24 (same length as 2019; the 11
+  chrono slots are taken by other modules).
+- Frame loop: the same run, 11 `bl` at 0x552c0: 0x71550, 0x705e0, 0x634bc,
+  0x70ebc, 0x5f2a4, 0x5f91c, 0x6b418, 0x5f5ec, 0x6805c, 0x61a04, 0x6f5e8. The
+  0x6454c call is absent.
+- Both lists are fixed-length `bl` runs, so they cannot grow in place. Plan: turn
+  one existing `bl` into a `bl` to a trampoline in the new segment that calls
+  the extra functions and then the original target.
+
+The hard part: the chrono page is reached through branches inside the GUI
+navigation state machines, which the 2023 build regenerated without those
+cases. Hooks alone are not enough; the port also has to add the Settings ->
+Chronometer transition and the chrono page's button handling into the 2023
+navigation (patching the large functions or intercepting them at entry). The
+2023 counterparts of 0x58da0 and 0x5a7dc are not located yet.
