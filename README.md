@@ -10,6 +10,11 @@ Firmware images are not stored here. They are read from `energica-bms-tools/firm
 - `old` = `ZNNR1A1B5MS000079-EN-034/2019-04-26_..._vt3_app.s19` (has the chronometer)
 - `new` = `ZNNR1A1B5MS000079-EN/2023-08-01_..._vt3_app.s19` (does not)
 
+## Make targets
+
+`make setup` (venv with capstone), `make check`, `make roundtrip`, `make disasm A=new:2e49c:20`, `make clean`.
+`make build` is a placeholder: no patched firmware is built yet. Pass `VENV=/path` to reuse a venv.
+
 ## Layout
 
 - `docs/findings.md` - what is known about both images (addresses, structures, conclusions).
