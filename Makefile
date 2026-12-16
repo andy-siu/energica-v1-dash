@@ -5,13 +5,14 @@
 VENV   ?= .venv
 PYTHON := $(abspath $(VENV))/bin/python
 
-.PHONY: help setup check roundtrip disasm build clean
+.PHONY: image2019 help setup check roundtrip disasm build clean
 
 help:
 	@echo "make setup      create $(VENV) with capstone"
 	@echo "make check      load both images and report their segments"
 	@echo "make roundtrip  write the 2023 image back out and compare segments"
 	@echo "make disasm A=new:2e49c:20   disassemble (image:hexaddr:count)"
+	@echo "make image2019  stage the stock 2019 image as build/dash-2019.s19 (untested on a 2023 bike)"
 	@echo "make build      transplant chrono into the 2023 image (refuses while references are unresolved)"
 	@echo "make clean      remove caches and build output"
 
@@ -34,6 +35,11 @@ roundtrip: $(PYTHON)
 disasm: $(PYTHON)
 	@test -n "$(A)" || { echo "usage: make disasm A=new:2e49c:20"; exit 1; }
 	cd tools && $(PYTHON) d.py $(A)
+
+# Stage the stock 2019 image (has the chronometer) for dash-flash; assumes it runs on a 2023 bike.
+image2019: $(PYTHON)
+	mkdir -p build
+	cd tools && $(PYTHON) image2019.py ../build/dash-2019.s19
 
 # Writes build/patched.s19 only when every reference is resolved. Today it is not:
 # the report in build/rewrites.txt lists what is missing.

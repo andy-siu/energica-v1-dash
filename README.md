@@ -12,7 +12,7 @@ Firmware images are not stored here. They are read from `energica-bms-tools/firm
 
 ## Make targets
 
-`make setup` (venv with capstone), `make check`, `make roundtrip`, `make disasm A=new:2e49c:20`, `make clean`.
+`make setup` (venv with capstone), `make check`, `make roundtrip`, `make disasm A=new:2e49c:20`, `make image2019` (stages the 2019 image with the chronometer, see `docs/test-2019-image.md`), `make clean`.
 `make build` runs `tools/build.py`, which refuses to write an image while references are unresolved (it is at present). Pass `VENV=/path` to reuse a venv.
 
 ## Layout
